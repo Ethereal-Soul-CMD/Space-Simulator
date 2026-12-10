@@ -3,7 +3,6 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 import { NBody, G, orbitalElements, orbitPoints } from './physics.js';
 import { buildSolarSystem, buildFigureEight, KG_PER_MSUN, EARTH_MASS, AU, dateFromJD } from './solar.js';
-import { GalaxySim } from './galaxy.js';
 
 const $ = id => document.getElementById(id);
 
@@ -72,7 +71,8 @@ const state = {
 };
 
 let nb = null;       // NBody for solar / three-body
-let gal = null;      // GalaxySim
+let gal = null;      // latest galaxy state from the worker
+const galWorker = new Worker(new URL('./galaxy-worker.js', import.meta.url), { type: 'module' });
 let E0 = 0;          // starting energy, to show how much it drifts
 const views = new Map();   // body -> its meshes and lines
 let galaxyPoints = null;
@@ -106,14 +106,17 @@ function loadMode(mode) {
 
   if (mode === 'galaxy') {
     nb = null;
-    gal = new GalaxySim(state.stars);
-    buildGalaxyView();
+    gal = { n: 0, time: 0, dist: 0, pos: null, updates: 0 };
+    galWorker.postMessage({ type: 'speed', speed: state.galSpeed });
+    galWorker.postMessage({ type: 'running', running: state.running });
+    galWorker.postMessage({ type: 'reset', stars: state.stars });
     camera.position.set(0, 70, 115);
     controls.target.set(0, 0, 0);
     controls.maxDistance = 3000;
     sunLight.intensity = 0;
   } else {
     gal = null;
+    galWorker.postMessage({ type: 'running', running: false });
     nb = new NBody();
     if (mode === 'solar') {
       const d = $('date').valueAsDate || new Date();
@@ -332,6 +335,23 @@ function updateLabels() {
 
 // ---------- galaxy view ----------
 
+galWorker.onmessage = e => {
+  const m = e.data;
+  if (!gal || state.mode !== 'galaxy') return;
+  if (m.owner) {
+    gal.n = m.n;
+    gal.owner = m.owner;
+    gal.halos = m.halos;
+    buildGalaxyView();
+  }
+  gal.pos = m.pos;
+  gal.time = m.time;
+  gal.dist = m.dist;
+  gal.halos = m.halos;
+  gal.fresh = true;
+  gal.updates++;
+};
+
 function buildGalaxyView() {
   const n = gal.n;
   const geo = new THREE.BufferGeometry();
@@ -351,30 +371,29 @@ function buildGalaxyView() {
   galaxyPoints = new THREE.Points(geo, mat);
   galaxyPoints.frustumCulled = false;
   world.add(galaxyPoints);
+  gal.fresh = true;
 
   for (const h of gal.halos) {
     const m = new THREE.Mesh(
-      new THREE.SphereGeometry(h.a * 2, 32, 16),
+      new THREE.SphereGeometry(h[3] * 2, 32, 16),
       new THREE.MeshBasicMaterial({ color: 0x8a7dff, wireframe: true, transparent: true, opacity: 0.08 })
     );
     world.add(m);
     haloMeshes.push(m);
   }
-  updateGalaxyView();
 }
 
 function updateGalaxyView() {
-  const pos = galaxyPoints.geometry.attributes.position.array;
-  for (let i = 0; i < gal.n; i++) {
-    pos[i * 3] = gal.x[i];
-    pos[i * 3 + 1] = gal.z[i];
-    pos[i * 3 + 2] = -gal.y[i];
-  }
+  if (!galaxyPoints || !gal.fresh) return;
+  galaxyPoints.geometry.attributes.position.array.set(gal.pos);
   galaxyPoints.geometry.attributes.position.needsUpdate = true;
   gal.halos.forEach((h, i) => {
-    toScene(h, haloMeshes[i].position);
+    haloMeshes[i].position.set(h[0], h[1], h[2]);
     haloMeshes[i].visible = state.showHalos;
   });
+  gal.fresh = false;
+  // tell the worker it can send the next one
+  galWorker.postMessage({ type: 'drawn' });
 }
 
 // ---------- picking and info ----------
@@ -649,6 +668,7 @@ function segGroup(id, key, reload) {
     btn.addEventListener('click', () => {
       state[key] = +btn.dataset.v;
       $(id).querySelectorAll('button').forEach(x => x.classList.toggle('active', x === btn));
+      if (key === 'galSpeed') galWorker.postMessage({ type: 'speed', speed: state.galSpeed });
       if (reload) loadMode('galaxy');
     });
   });
@@ -658,6 +678,7 @@ segGroup('starsSeg', 'stars', true);
 
 function togglePause() {
   state.running = !state.running;
+  if (gal) galWorker.postMessage({ type: 'running', running: state.running });
   $('pause').textContent = state.running ? 'Pause' : 'Play';
 }
 
@@ -725,7 +746,8 @@ function updateStats() {
   } else if (gal) {
     rows.push(['Time', `${fmt(gal.time, 0)} Myr`]);
     rows.push(['Stars', gal.n.toLocaleString()]);
-    rows.push(['Core distance', `${fmt(gal.haloDistance(), 1)} kpc`]);
+    rows.push(['Core distance', `${fmt(gal.dist, 1)} kpc`]);
+    rows.push(['Physics', `${gal.ups || 0} updates/s`]);
   }
   rows.push(['FPS', fps + (state.slowed ? ' <span class="warn">(slowed)</span>' : '')]);
   $('stats').innerHTML = rows.map(([k, v, cls]) => `<div class="${cls || ''}"><span>${k}</span><b>${v}</b></div>`).join('');
@@ -752,15 +774,6 @@ function loop(now) {
         toast(`${m.gone.name} crashed into ${m.into.name}`);
       }
       nb.merged.length = 0;
-    } else if (gal) {
-      // stop early if a slow computer can't keep up, better than freezing
-      const t0 = performance.now();
-      let i = 0;
-      while (i < state.galSpeed && (i === 0 || performance.now() - t0 < 30)) {
-        gal.step();
-        i++;
-      }
-      state.slowed = i < state.galSpeed;
     }
   }
 
@@ -788,6 +801,10 @@ function loop(now) {
   statTime += dt;
   if (fpsTime > 0.5) {
     fps = Math.round(frames / fpsTime);
+    if (gal) {
+      gal.ups = Math.round(gal.updates / fpsTime);
+      gal.updates = 0;
+    }
     frames = 0;
     fpsTime = 0;
   }
