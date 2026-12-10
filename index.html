@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+  <title>Space Simulator</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="sim"></canvas>
+
+  <header class="bar">
+    <div class="logo"><span class="dot"></span>Space Simulator</div>
+    <nav class="presets" id="presets">
+      <button data-preset="solar" class="active">Solar System</button>
+      <button data-preset="binary">Binary Stars</button>
+      <button data-preset="eight">Figure-8</button>
+      <button data-preset="galaxy">Galaxy Collision</button>
+      <button data-preset="empty">Empty</button>
+    </nav>
+  </header>
+
+  <aside class="panel" id="panel">
+    <button class="panel-toggle" id="panelToggle" aria-label="Toggle controls">Controls</button>
+    <div class="panel-body">
+      <label class="row">
+        <span>New planet mass <b id="massVal">20</b></span>
+        <input type="range" id="mass" min="1" max="400" value="20">
+      </label>
+      <label class="row">
+        <span>Speed <b id="speedVal">1x</b></span>
+        <input type="range" id="speed" min="0.25" max="4" step="0.25" value="1">
+      </label>
+      <div class="toggles">
+        <label><input type="checkbox" id="trails" checked> Trails</label>
+        <label><input type="checkbox" id="merge" checked> Merge on hit</label>
+        <label><input type="checkbox" id="follow"> Follow biggest</label>
+        <label><input type="checkbox" id="predict" checked> Show path</label>
+      </div>
+      <div class="buttons">
+        <button id="pause">Pause</button>
+        <button id="reset">Reset</button>
+        <button id="clear">Clear</button>
+      </div>
+      <div class="stats">
+        <div><span>Bodies</span><b id="statBodies">0</b></div>
+        <div><span>Time</span><b id="statTime">0</b></div>
+        <div><span>FPS</span><b id="statFps">0</b></div>
+      </div>
+    </div>
+  </aside>
+
+  <p class="hint" id="hint">Drag to launch a planet · Right-drag to move · Scroll to zoom</p>
+
+  <div class="intro" id="intro">
+    <div class="card">
+      <h1>Space Simulator</h1>
+      <p>A small gravity simulator. Every body pulls on every other body using Newton's law of gravity, so orbits, slingshots and crashes all happen on their own.</p>
+      <ul>
+        <li><b>Drag</b> anywhere to throw a new planet. The dotted line shows where it will go.</li>
+        <li><b>Right-drag</b> or use two fingers to move around. <b>Scroll</b> or pinch to zoom.</li>
+        <li>Try the presets at the top. Galaxy Collision is my favourite.</li>
+      </ul>
+      <button id="start">Start</button>
+    </div>
+  </div>
+
+  <script src="sim.js"></script>
+</body>
+</html>
