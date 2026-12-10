@@ -5,66 +5,123 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
   <title>Space Simulator</title>
   <link rel="stylesheet" href="style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+      }
+    }
+  </script>
 </head>
-<body>
-  <canvas id="sim"></canvas>
+<body class="mode-solar">
+  <div id="view"></div>
 
   <header class="bar">
     <div class="logo"><span class="dot"></span>Space Simulator</div>
-    <nav class="presets" id="presets">
-      <button data-preset="solar" class="active">Solar System</button>
-      <button data-preset="binary">Binary Stars</button>
-      <button data-preset="eight">Figure-8</button>
-      <button data-preset="galaxy">Galaxy Collision</button>
-      <button data-preset="empty">Empty</button>
+    <nav class="scenes" id="scenes">
+      <button data-mode="solar" class="active">Solar System</button>
+      <button data-mode="three">Three-Body</button>
+      <button data-mode="galaxy">Galaxy Collision</button>
     </nav>
   </header>
 
   <aside class="panel" id="panel">
-    <button class="panel-toggle" id="panelToggle" aria-label="Toggle controls">Controls</button>
+    <button class="panel-toggle" id="panelToggle">Controls</button>
     <div class="panel-body">
-      <label class="row">
-        <span>New planet mass <b id="massVal">20</b></span>
-        <input type="range" id="mass" min="1" max="400" value="20">
-      </label>
-      <label class="row">
-        <span>Speed <b id="speedVal">1x</b></span>
-        <input type="range" id="speed" min="0.25" max="4" step="0.25" value="1">
-      </label>
-      <div class="toggles">
-        <label><input type="checkbox" id="trails" checked> Trails</label>
-        <label><input type="checkbox" id="merge" checked> Merge on hit</label>
-        <label><input type="checkbox" id="follow"> Follow biggest</label>
-        <label><input type="checkbox" id="predict" checked> Show path</label>
+
+      <div class="only-solar">
+        <label class="row">
+          <span>Start date</span>
+          <input type="date" id="date" min="1800-01-01" max="2050-12-31">
+        </label>
       </div>
+
+      <div class="row only-nbody">
+        <span>Speed</span>
+        <div class="seg" id="speedSeg"></div>
+      </div>
+
+      <div class="row only-galaxy">
+        <span>Speed</span>
+        <div class="seg" id="galSpeedSeg">
+          <button data-v="1">1 Myr</button>
+          <button data-v="2" class="active">2 Myr</button>
+          <button data-v="4">4 Myr</button>
+        </div>
+        <small>per frame</small>
+      </div>
+
+      <div class="row only-galaxy">
+        <span>Stars per galaxy</span>
+        <div class="seg" id="starsSeg">
+          <button data-v="1000">1k</button>
+          <button data-v="2500" class="active">2.5k</button>
+          <button data-v="4000">4k</button>
+          <button data-v="6000">6k</button>
+        </div>
+      </div>
+
+      <label class="row only-nbody">
+        <span>Planet size <b id="sizeVal">real</b></span>
+        <input type="range" id="size" min="0" max="100" value="0">
+      </label>
+
+      <div class="toggles">
+        <label class="only-nbody"><input type="checkbox" id="orbits" checked> Orbits</label>
+        <label class="only-nbody"><input type="checkbox" id="trails" checked> Trails</label>
+        <label class="only-nbody"><input type="checkbox" id="labels" checked> Names</label>
+        <label class="only-galaxy"><input type="checkbox" id="halos"> Dark matter</label>
+      </div>
+
+      <div class="add only-nbody">
+        <div class="add-head">
+          <span>Add a body <b id="massVal">1 Earth</b></span>
+          <button id="addMode" title="On touch screens">Add mode</button>
+        </div>
+        <input type="range" id="mass" min="0" max="100" value="40">
+        <small>Shift + drag on the orbit plane to throw it. The dashed line shows where it will go.</small>
+      </div>
+
       <div class="buttons">
         <button id="pause">Pause</button>
         <button id="reset">Reset</button>
-        <button id="clear">Clear</button>
       </div>
-      <div class="stats">
-        <div><span>Bodies</span><b id="statBodies">0</b></div>
-        <div><span>Time</span><b id="statTime">0</b></div>
-        <div><span>FPS</span><b id="statFps">0</b></div>
-      </div>
+
+      <div class="stats" id="stats"></div>
     </div>
   </aside>
 
-  <p class="hint" id="hint">Drag to launch a planet · Right-drag to move · Scroll to zoom</p>
+  <section class="info hidden" id="info">
+    <div class="info-head">
+      <span class="swatch" id="infoSwatch"></span>
+      <h2 id="infoName"></h2>
+      <button id="infoClose" aria-label="Close">×</button>
+    </div>
+    <dl id="infoList"></dl>
+    <div class="info-buttons">
+      <button id="follow">Follow</button>
+      <button id="delete">Remove</button>
+    </div>
+  </section>
+
+  <p class="hint" id="hint">Drag to rotate · Right-drag to move · Scroll to zoom · Click a planet for info</p>
+  <p class="toast hidden" id="toast"></p>
 
   <div class="intro" id="intro">
     <div class="card">
       <h1>Space Simulator</h1>
-      <p>A small gravity simulator. Every body pulls on every other body using Newton's law of gravity, so orbits, slingshots and crashes all happen on their own.</p>
+      <p>A 3D gravity simulator with real physics. Everything moves only because of gravity, nothing is animated by hand.</p>
       <ul>
-        <li><b>Drag</b> anywhere to throw a new planet. The dotted line shows where it will go.</li>
-        <li><b>Right-drag</b> or use two fingers to move around. <b>Scroll</b> or pinch to zoom.</li>
-        <li>Try the presets at the top. Galaxy Collision is my favourite.</li>
+        <li><b>Solar System</b> starts from NASA JPL data for any date between 1800 and 2050 and runs in real units, so the planets take their real time to go around.</li>
+        <li><b>Three-Body</b> is the famous figure-8 orbit, three stars chasing each other forever.</li>
+        <li><b>Galaxy Collision</b> crashes two galaxies with thousands of stars that all pull on each other, inside dark matter halos.</li>
       </ul>
+      <p class="small">Click a planet to see its orbit. Shift + drag to throw your own planet in.</p>
       <button id="start">Start</button>
     </div>
   </div>
 
-  <script src="sim.js"></script>
+  <script type="module" src="main.js"></script>
 </body>
 </html>

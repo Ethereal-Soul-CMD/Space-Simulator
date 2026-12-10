@@ -1,28 +1,57 @@
 # Space Simulator
 
-A gravity sandbox that runs in the browser. Every body pulls on every other body with Newton's law of gravity, so orbits and crashes just happen on their own.
+A 3D gravity simulator that runs in the browser. Nothing is animated by hand, everything moves only because of gravity.
 
 **Try it :** https://ethereal-soul-cmd.github.io/Space-Simulator/
 
-![screenshot](preview.png)
+![solar system](preview.png)
 
-## What you can do
+## Scenes
 
-- Drag to throw a new planet. The dotted line shows where it will go before you let go
-- Planets merge when they hit each other
-- Right-drag or two fingers to move around, scroll or pinch to zoom
-- Presets : Solar System, Binary Stars, Figure-8 and Galaxy Collision
+**Solar System** starts from real NASA JPL orbital data for any date between 1800 and 2050. It runs in real units (AU, days, solar masses) so every planet takes its real time to go around. Click a planet to see its mass, speed, period, eccentricity and inclination, all worked out live from the simulation.
 
-Keys : `Space` pause, `R` reset, `C` clear, `T` trails
+**Three-Body** is the figure-8 orbit found by Chenciner and Montgomery in 2000. Three equal stars chase each other along the same path.
 
-## How it works
+**Galaxy Collision** crashes two disk galaxies with up to 12,000 stars that all pull on each other. Each galaxy sits inside a dark matter halo. You can watch tidal tails get pulled out on the first pass before the two cores fall back together and merge.
 
-Plain JavaScript and canvas, no libraries. Each frame it works out the pull between every pair of bodies and moves them a small step forward. Speeding up runs more steps per frame instead of bigger ones so the orbits don't fall apart.
+![galaxy collision](galaxy.png)
 
-In Galaxy Collision the stars only feel the two cores and don't pull on each other, which is what lets it run 900 bodies smoothly.
+You can also throw your own planets in with Shift + drag. It shows the path it will take before you let go.
 
-The Figure-8 starting values are from Chenciner and Montgomery's three-body solution.
+## How the physics works
+
+**Solar System and Three-Body**
+
+- Every body pulls on every other body (direct N-body, no shortcuts)
+- 4th order Yoshida integrator with an adaptive time step. The step gets smaller when things get close
+- The panel shows how much total energy has drifted since the start. It usually stays around 1e-13
+- Starting positions come from JPL's "Approximate Positions of the Planets" table. JPL only gives the Earth-Moon barycenter so I split it into Earth and Moon using mean lunar elements
+- Bodies that touch merge, keeping their total momentum
+
+Quick check after 10 simulated years from 2000 : Earth ends up within 0.0006 AU of where the JPL formulas put it, Mars within 0.002 AU.
+
+**Galaxy Collision**
+
+- Units are kpc, Myr and solar masses
+- Star to star gravity uses a Barnes-Hut octree so it scales as n log n instead of n²
+- Each galaxy is an exponential disk (5e10 solar masses of stars) inside a Hernquist dark matter halo (5e11 solar masses)
+- Stars start on circular orbits worked out from the mass inside their radius, plus a little random motion
+- Halos are rigid, so they can't lose orbital energy to each other on their own. I added Chandrasekhar dynamical friction to make up for that, otherwise the galaxies would just fly through each other and never merge. Its strength is tuned by hand, so the merger timing is realistic but not exact
+- Leapfrog integrator, 1 Myr steps
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Drag | Rotate |
+| Right-drag | Move |
+| Scroll | Zoom |
+| Click | Planet info |
+| Shift + drag | Throw a new body |
+| Space | Pause |
+| R | Reset |
+| F | Follow selected |
 
 ## Run it
 
-Just open `index.html`.
+Plain JavaScript with [three.js](https://threejs.org) loaded from a CDN, no build step. Serve the folder with any static server, for example `python -m http.server`, then open `localhost:8000`. Opening `index.html` directly won't work because browsers block modules from `file://`.
